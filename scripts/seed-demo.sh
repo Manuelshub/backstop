@@ -12,10 +12,10 @@ cd "$(dirname "$0")/.."
 . scripts/env.sh
 
 G=1000000
-BS=gno.land/r/$NS/backstop/v1
-TAVERN=gno.land/r/$NS/demo/tavernsavings/v1
-GOLD=gno.land/r/$NS/demo/goldvault/v1
-SHADY=gno.land/r/$NS/demo/shadyvault/v1
+BS=gno.land/r/$NS/backstop/$VER
+TAVERN=gno.land/r/$NS/demo/tavernsavings/$VER
+GOLD=gno.land/r/$NS/demo/goldvault/$VER
+SHADY=gno.land/r/$NS/demo/shadyvault/$VER
 DEP_A=${DEP_A:-30} DEP_B=${DEP_B:-10} SUPPLY=${SUPPLY:-40} COVER=${COVER:-20} DAYS=${DAYS:-30}
 
 ATTACKER=$(addr_of "$K_ATTACKER")

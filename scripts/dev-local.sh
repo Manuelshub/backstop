@@ -11,4 +11,4 @@ for k in $K_DEPLOYER $K_UNDERWRITER $K_DEPOSITOR $K_ATTACKER $K_KEEPER; do
 done
 NSP=gno.land/r/$NS
 exec "${GNODEV:-$HOME/.gno/bin/gnodev}" local -root "$GNOROOT" -C gno -no-watch "${ACC[@]}" \
-	-paths "$NSP/backstop/v1,$NSP/demo/goldvault/v1,$NSP/demo/tavernsavings/v1,$NSP/demo/shadyvault/v1"
+	-paths "$NSP/backstop/$VER,$NSP/demo/goldvault/$VER,$NSP/demo/tavernsavings/$VER,$NSP/demo/shadyvault/$VER"

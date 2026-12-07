@@ -4,8 +4,8 @@
 #   scripts/fresh-vault.sh "Copper Vault" copper001
 # Then, on camera (after the 60 s activation delay):
 #   call bs-attacker  <path> Rescue -args <attacker addr>
-#   call bs-keeper    gno.land/r/nym-backstop001/backstop/v1 Trigger -args <path>
-#   call bs-depositor gno.land/r/nym-backstop001/backstop/v1 Claim -args <policy id>
+#   call bs-keeper    gno.land/r/nym-backstop001/backstop/v2 Trigger -args <path>
+#   call bs-depositor gno.land/r/nym-backstop001/backstop/v2 Claim -args <policy id>
 # (or click the txlinks on the vault and policy pages in gnoweb)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,8 +14,10 @@ cd "$(dirname "$0")/.."
 NAME=${1:?usage: $0 "<Display Name>" <slug>}
 SLUG=${2:?usage: $0 "<Display Name>" <slug>}
 [[ $SLUG =~ ^[a-z][a-z0-9]{2,30}$ ]] || { echo "slug must be lowercase letters/digits, starting with a letter"; exit 2; }
-PATH_V=gno.land/r/$NS/demo/$SLUG/v1
-BS=gno.land/r/$NS/backstop/v1
+# Same rule as backstop.Register (SPEC §16 T15); names must also be unique on the board.
+[[ $NAME =~ ^[A-Za-z0-9.\'\&-]([A-Za-z0-9\ .\'\&-]{0,38}[A-Za-z0-9.\'\&-])$ && $NAME != *"  "* ]] || { echo "name: 2-40 chars, letters, digits, spaces and . - ' & only"; exit 2; }
+PATH_V=gno.land/r/$NS/demo/$SLUG/$VER
+BS=gno.land/r/$NS/backstop/$VER
 G=1000000
 DEP_A=${DEP_A:-10} DEP_B=${DEP_B:-5} SUPPLY=${SUPPLY:-15} COVER=${COVER:-10} DAYS=${DAYS:-30}
 
@@ -51,6 +53,6 @@ id=$(sed -n 's/^(\([0-9]*\) uint64)$/\1/p' <<<"$out" | head -1)
 short=${PATH_V#gno.land/}
 echo
 echo "ready: $NAME, policy #${id:-?} (active in 60 s)"
-echo "  vault page:  $WEB/r/$NS/backstop/v1:vault/$short"
-echo "  policy page: $WEB/r/$NS/backstop/v1:policy/${id:-<id>}"
+echo "  vault page:  $WEB/r/$NS/backstop/$VER:vault/$short"
+echo "  policy page: $WEB/r/$NS/backstop/$VER:policy/${id:-<id>}"
 echo "  drain:       call bs-attacker $PATH_V Rescue -args $(addr_of "$K_ATTACKER")"
