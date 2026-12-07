@@ -57,8 +57,20 @@ func TestMeterSVG(t *testing.T) {
 	if !strings.Contains(decode(t, Large(25000, 5000)), `width="552" height="26" rx="13" fill="`+ColorHealthy) {
 		t.Error("over-100% must clamp to the full track")
 	}
-	if strings.Contains(decode(t, Small(0, 5000)), ColorBelow) {
-		t.Error("0% must draw no fill")
+	// 0% draws no fill bar, but the track itself turns red: a drained
+	// contract must read as an alarm, not as an empty grey bar.
+	zero := decode(t, Small(0, 5000))
+	if strings.Count(zero, "<rect") != 2 || !strings.Contains(zero, `fill="`+ColorBelow+`" fill-opacity="0.22"`) {
+		t.Errorf("0%% must be a red track plus tick, no fill: %s", zero)
+	}
+	if strings.Contains(decode(t, Small(10000, 5000)), ColorBelow) || strings.Contains(decode(t, Small(6200, 5000)), ColorBelow) {
+		t.Error("red is only for below the payout line")
+	}
+	if big := decode(t, Large(0, 5000)); !strings.Contains(big, ">BELOW PAYOUT LINE<") || !strings.Contains(big, `fill="`+ColorBelow+`">BELOW`) {
+		t.Errorf("large 0%% meter needs a red BELOW PAYOUT LINE tag: %s", big)
+	}
+	if !strings.Contains(decode(t, Large(10000, 5000)), ">FULLY BACKED<") || !strings.Contains(decode(t, Large(6200, 5000)), ">AT RISK<") {
+		t.Error("status tags")
 	}
 	if Bar(5000, 5000, 10) != "▕█████░░░░░▏" {
 		t.Errorf("bar: %s", Bar(5000, 5000, 10))

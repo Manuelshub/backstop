@@ -95,6 +95,27 @@ func clamp(bps int64) int64 {
 	return bps
 }
 
+// track is the empty-bar style. Below the payout line the whole track turns
+// red, so a drained contract (0% fill) still reads as an alarm, not as "empty".
+func track(bps, threshold int64) string {
+	if bps < threshold {
+		return `fill="` + ColorBelow + `" fill-opacity="0.22" stroke="` + ColorBelow + `" stroke-opacity="0.9" stroke-width="1.5"`
+	}
+	return `fill="` + ColorTrack + `" fill-opacity="0.18" stroke="` + ColorTrack + `" stroke-opacity="0.6"`
+}
+
+// Label is the short status tag drawn on the large meter.
+func Label(bps, threshold int64) string {
+	switch {
+	case bps >= full:
+		return "FULLY BACKED"
+	case bps >= threshold:
+		return "AT RISK"
+	default:
+		return "BELOW PAYOUT LINE"
+	}
+}
+
 func scale(bps int64, w int) int { return int(clamp(bps) * int64(w) / full) }
 
 func itoa(n int) string { return strconv.Itoa(n) }
@@ -103,7 +124,7 @@ func smallSVG(bps, threshold int64) string {
 	const w, h = 160, 14
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="14" viewBox="0 0 160 14">`)
-	b.WriteString(`<rect x="1" y="2" width="` + itoa(w-2) + `" height="10" rx="5" fill="` + ColorTrack + `" fill-opacity="0.18" stroke="` + ColorTrack + `" stroke-opacity="0.6"/>`)
+	b.WriteString(`<rect x="1" y="2" width="` + itoa(w-2) + `" height="10" rx="5" ` + track(bps, threshold) + `/>`)
 	if fw := scale(bps, w); fw > 0 {
 		b.WriteString(`<rect x="0" y="2" width="` + itoa(fw) + `" height="10" rx="5" fill="` + Color(bps, threshold) + `"/>`)
 	}
@@ -118,7 +139,7 @@ func largeSVG(bps, threshold int64) string {
 	inner := w - 2*pad
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="560" height="78" viewBox="0 0 560 78" font-family="system-ui,-apple-system,Segoe UI,sans-serif">`)
-	b.WriteString(`<rect x="` + itoa(pad) + `" y="24" width="` + itoa(inner) + `" height="26" rx="13" fill="` + ColorTrack + `" fill-opacity="0.18" stroke="` + ColorTrack + `" stroke-opacity="0.6"/>`)
+	b.WriteString(`<rect x="` + itoa(pad) + `" y="24" width="` + itoa(inner) + `" height="26" rx="13" ` + track(bps, threshold) + `/>`)
 	if fw := scale(bps, inner); fw > 0 {
 		if fw < 26 {
 			fw = 26 // keep the rounded cap visible for tiny non-zero values
@@ -129,6 +150,12 @@ func largeSVG(bps, threshold int64) string {
 	b.WriteString(`<rect x="` + itoa(tx-1) + `" y="18" width="2" height="38" fill="` + ColorInk + `"/>`)
 	anchor := "middle"
 	b.WriteString(`<text x="` + itoa(tx) + `" y="13" font-size="12" text-anchor="` + anchor + `" fill="` + ColorInk + `">payout line ` + Pct(threshold) + `</text>`)
+	// Status tag on the side away from the payout-line label.
+	sx, sa := itoa(w-pad), "end"
+	if threshold > 6000 {
+		sx, sa = itoa(pad), "start"
+	}
+	b.WriteString(`<text x="` + sx + `" y="13" font-size="12" font-weight="700" text-anchor="` + sa + `" fill="` + Color(bps, threshold) + `">` + Label(bps, threshold) + `</text>`)
 	b.WriteString(`<text x="` + itoa(pad) + `" y="70" font-size="11" fill="` + ColorMuted + `">0%</text>`)
 	b.WriteString(`<text x="` + itoa(w-pad) + `" y="70" font-size="11" text-anchor="end" fill="` + ColorMuted + `">100%</text>`)
 	b.WriteString(`</svg>`)
