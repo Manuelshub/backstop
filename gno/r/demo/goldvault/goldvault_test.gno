@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"gno.land/p/nt/testutils/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v1"
+	backstop "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 var (
@@ -21,7 +21,7 @@ var (
 
 const (
 	gnot    = int64(1_000_000)
-	bsPath  = "gno.land/r/nym-backstop001/backstop/v1"
+	bsPath  = "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 func as(who address) {
@@ -88,14 +88,14 @@ func TestDemoReplay(cur realm, t *testing.T) {
 	id := backstop.BuyCover(cross(cur), self, 50*gnot, 30)
 
 	pol := "policy/" + strconv.FormatUint(id, 10)
-	vpage := "vault/r/nym-backstop001/demo/goldvault/v1"
+	vpage := "vault/r/nym-backstop001/demo/goldvault/v2"
 	page(t, "", "Gold Vault", "100%", "1,240 GNOT", "Watched contracts", "wugnot")
-	page(t, vpage, "holds everything it owes", "Buy this cover", "func=BuyCover", "func=Supply", "950.41 GNOT", "/r/nym-backstop001/backstop/v1$help&func=BuyCover", "Recent activity", "bought cover #1")
+	page(t, vpage, "holds everything it owes", "Buy this cover", "func=BuyCover", "func=Supply", "950.41 GNOT", "/r/nym-backstop001/backstop/v2$help&func=BuyCover", "Recent activity", "bought cover #1")
 	page(t, vpage+"?cover=50&days=30", "50 GNOT for 30 days costs 0.41 GNOT", "410959ugnot")
 	page(t, pol, "waiting for activation", "50 GNOT")
 	page(t, "u/"+alice.String(), "Deposits", "50 GNOT", "#1")
 	page(t, "u/"+carol.String(), "Underwriting", "1,000 GNOT")
-	page(t, "latch/r/nym-backstop001/demo/goldvault/v1", "No incident")
+	page(t, "latch/r/nym-backstop001/demo/goldvault/v2", "No incident")
 
 	// Wait past the 60 s demo activation delay (5 s per block in tests).
 	testing.SkipHeights(13)
@@ -129,7 +129,7 @@ func TestDemoReplay(cur realm, t *testing.T) {
 		t.Fatalf("phase = %s", phase)
 	}
 
-	page(t, "latch/r/nym-backstop001/demo/goldvault/v1", "Incident receipt", "Loss | 100%", "claims paid in full", "0.5 GNOT tip")
+	page(t, "latch/r/nym-backstop001/demo/goldvault/v2", "Incident receipt", "Loss | 100%", "claims paid in full", "0.5 GNOT tip")
 	page(t, pol, "eligible to claim", "Claim 50 GNOT", "func=Claim")
 	page(t, vpage, "Pool latched", "incident receipt")
 
@@ -144,7 +144,7 @@ func TestDemoReplay(cur realm, t *testing.T) {
 	}
 
 	page(t, pol, "claimed, paid 50 GNOT")
-	page(t, "latch/r/nym-backstop001/demo/goldvault/v1", "Claims paid | 1 (50 GNOT)")
+	page(t, "latch/r/nym-backstop001/demo/goldvault/v2", "Claims paid | 1 (50 GNOT)")
 	page(t, "nope", "Not found")
 	page(t, "u/notanaddress", "Invalid address")
 

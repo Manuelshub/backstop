@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"gno.land/p/nt/ufmt/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v1"
+	backstop "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 const (
@@ -14,7 +14,7 @@ const (
 	carol  = address("g1carol000000000000000000000000000000000")
 	keeper = address("g1keeper00000000000000000000000000000000")
 	gnot   = int64(1_000_000)
-	bsPath = "gno.land/r/nym-backstop001/backstop/v1"
+	bsPath = "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 func as(who address) {

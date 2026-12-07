@@ -10,7 +10,7 @@ import (
 	"chain/runtime/unsafe"
 
 	"gno.land/p/nt/avl/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v1"
+	backstop "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 var (
@@ -28,7 +28,7 @@ func init(cur realm) {
 
 // Deposit behaves honestly so people (and Backstop) trust it.
 func Deposit(cur realm) {
-	who := cur.Previous().Address()
+	who := unsafe.OriginCaller() // same identity Backstop credits; AssertOriginCall makes it the signer
 	amt := unsafe.OriginSend().AmountOf("ugnot")
 	balances.Set(who.String(), bal(who)+amt)
 	total += amt

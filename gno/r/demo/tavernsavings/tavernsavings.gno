@@ -10,7 +10,7 @@ import (
 	"strconv"
 
 	"gno.land/p/nt/avl/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v1"
+	backstop "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 var (
@@ -27,7 +27,7 @@ func init(cur realm) {
 // Deposit credits the GNOT sent with this call to the caller.
 func Deposit(cur realm) {
 	runtime.AssertOriginCall()
-	who := cur.Previous().Address()
+	who := unsafe.OriginCaller() // same identity Backstop credits; AssertOriginCall makes it the signer
 	amt := unsafe.OriginSend().AmountOf("ugnot")
 	if amt <= 0 {
 		panic("send some ugnot to deposit")
@@ -40,7 +40,7 @@ func Deposit(cur realm) {
 // Withdraw sends amt of the caller's own balance back to them.
 func Withdraw(cur realm, amt int64) {
 	runtime.AssertOriginCall()
-	who := cur.Previous().Address()
+	who := unsafe.OriginCaller() // same identity Backstop credits; AssertOriginCall makes it the signer
 	bal := BalanceOf(who)
 	if amt <= 0 || amt > bal {
 		panic("insufficient balance")
