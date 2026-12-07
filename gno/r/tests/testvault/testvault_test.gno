@@ -11,7 +11,7 @@ import (
 
 	"gno.land/p/nt/ufmt/v0"
 
-	backstop "gno.land/r/nym-backstop001/backstop/v1"
+	backstop "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 	mallory = address("g1mallory0000000000000000000000000000000")
 	keeper  = address("g1keeper00000000000000000000000000000000")
 	gnot    = int64(1_000_000)
-	bsPath  = "gno.land/r/nym-backstop001/backstop/v1"
+	bsPath  = "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 var carolReq uint64
@@ -67,6 +67,23 @@ func expectPanic(t *testing.T, what, want string, f func()) {
 	t.Logf("%s rejected: %s", what, msg)
 }
 
+// T14: once the caller is authenticated, OnWithdraw never panics, whatever
+// the amount or the phase, so a Backstop edge case can't brick a vault's
+// withdrawals. Over-reports clamp to the signer's own mirrored balance.
+func neverPanics(cur realm, t *testing.T, phase string) {
+	owes := backstop.Owes(self)
+	as(eve) // never deposited
+	for _, amt := range []int64{0, -5, 1, 1 << 62} {
+		a := amt
+		if r := revive(func() { RawWithdrawHook(cross(cur), a) }); r != nil {
+			t.Fatalf("%s: OnWithdraw(%d) panicked: %v", phase, a, r)
+		}
+	}
+	if backstop.Owes(self) != owes || backstop.DepositOf(self, eve) != 0 {
+		t.Fatalf("%s: a 0-balance signer moved Owes: %d -> %d", phase, owes, backstop.Owes(self))
+	}
+}
+
 // TestScenario runs every rule on one vault in order. It is one test
 // function because the test bank resets between test functions while realm
 // state persists; subtests keep the SPEC §16 names.
@@ -84,6 +101,9 @@ func TestScenario(cur realm, t *testing.T) {
 		if backstop.Owes(self) != 200*gnot {
 			t.Fatalf("owes %d", backstop.Owes(self))
 		}
+	})
+	t.Run("onwithdraw_never_panics_open", func(t *testing.T) {
+		neverPanics(cur, t, "open")
 	})
 	t.Run("attack_naked_cover", func(t *testing.T) {
 		expectPanic(t, "cover without deposit", "exceeds your verified deposit", func() { buy(cur, eve, 10*gnot, 30) })
@@ -154,6 +174,9 @@ func TestScenario(cur realm, t *testing.T) {
 		if backstop.IsTriggerable(self) {
 			t.Fatal("still triggerable after latch")
 		}
+	})
+	t.Run("onwithdraw_never_panics", func(t *testing.T) {
+		neverPanics(cur, t, "latched")
 	})
 	t.Run("attack_donation_after_latch", func(t *testing.T) {
 		testing.IssueCoins(vaultAddr(), chain.Coins{{"ugnot", 200 * gnot}})

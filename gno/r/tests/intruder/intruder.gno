@@ -3,11 +3,11 @@
 package intruder
 
 import (
-	backstop "gno.land/r/nym-backstop001/backstop/v1"
-	tavern "gno.land/r/nym-backstop001/demo/tavernsavings/v1"
+	backstop "gno.land/r/nym-backstop001/backstop/v2"
+	tavern "gno.land/r/nym-backstop001/demo/tavernsavings/v2"
 )
 
-const tavernPath = "gno.land/r/nym-backstop001/demo/tavernsavings/v1"
+const tavernPath = "gno.land/r/nym-backstop001/demo/tavernsavings/v2"
 
 // Listed reports whether the target vault is listed (it is, via its init).
 func Listed() bool { _ = tavern.Total; return backstop.IsListed(tavernPath) }

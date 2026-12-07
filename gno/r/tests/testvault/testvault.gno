@@ -9,7 +9,7 @@ import (
 	"chain/runtime/unsafe"
 
 	"gno.land/p/nt/avl/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v1"
+	backstop "gno.land/r/nym-backstop001/backstop/v2"
 )
 
 var (
@@ -51,6 +51,10 @@ func Withdraw(cur realm, amt int64) {
 func Drain(cur realm, amt int64, to address) {
 	banker.NewBanker(banker.BankerTypeRealmSend, cur).SendCoins(cur.Address(), to, chain.Coins{{"ugnot", amt}})
 }
+
+// RawWithdrawHook reports a withdrawal of any amount without moving coins,
+// so tests can hit OnWithdraw with values a real vault would never send (T14).
+func RawWithdrawHook(cur realm, amt int64) { backstop.OnWithdraw(cross(cur), amt) }
 
 // SetBroken makes every normal vault function panic.
 func SetBroken(cur realm, on bool) { broken = on }
