@@ -4,3 +4,12 @@ dist/
 .env
 *.log
 .DS_Store
+
+# Private working files (D018, D022). Only the judge-facing docs are public.
+/docs/*
+!/docs/PROOF.md
+!/docs/THREATS.md
+!/docs/evidence/
+/issues/
+/AGENTS.md
+/CLAUDE.md
