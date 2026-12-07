@@ -54,3 +54,37 @@ func TestGnotFormat(t *testing.T) {
 		}
 	}
 }
+
+// T15: a realm lists itself with a hostile or borrowed name. Names land in
+// Backstop's own markdown, so anything that could inject markup is refused,
+// and a second vault can't reuse an existing name.
+func TestAttackHostileName(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/evil/one"))
+	hostile := map[string]string{
+		"link injection":   "x](https://evil.example) | 100% |",
+		"fake banner":      "> **TRIGGERABLE:** pay here",
+		"newline":          "Safe\n# Fake heading",
+		"html":             "<img src=x>",
+		"too short":        "x",
+		"too long":         strings.Repeat("a", 41),
+		"padded":           " Tavern",
+		"double space":     "Gold  Vault",
+		"non-ascii":        "Gоld Vault", // Cyrillic о: a look-alike name
+	}
+	for what, name := range hostile {
+		n := name
+		expectPanic(t, what, "backstop: name", func() { Register(cross(cur), n, "demo") })
+	}
+
+	Register(cross(cur), "Honest Vault", "demo")
+	if !IsListed("gno.land/r/evil/one") {
+		t.Fatal("valid name not listed")
+	}
+
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/evil/two"))
+	expectPanic(t, "borrowed name", "name already taken", func() { Register(cross(cur), "honest vault", "demo") })
+	Register(cross(cur), "O'Brien & Sons Savings-2", "demo")
+	if !strings.Contains(Render(""), "O'Brien & Sons Savings-2") {
+		t.Fatal("valid name missing from the board")
+	}
+}

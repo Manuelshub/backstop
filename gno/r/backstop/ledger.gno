@@ -5,6 +5,7 @@ import (
 	"chain/banker"
 	"chain/runtime/unsafe"
 	"strconv"
+	"strings"
 	"time"
 
 	"gno.land/p/nt/avl/v0"
@@ -12,6 +13,7 @@ import (
 )
 
 var listings = avl.NewTree() // vault pkgpath -> *Listing
+var names = avl.NewTree()    // lower-cased listing name -> vault pkgpath
 
 // Register lists the calling realm (SPEC §7.1). It must be called by the
 // vault's own code, typically from `func init(cur realm)`:
@@ -27,13 +29,12 @@ func Register(cur realm, name string, preset string) {
 	if listings.Has(path) {
 		panic("backstop: already listed: " + path)
 	}
-	if name == "" || len(name) > 64 {
-		panic("backstop: name must be 1-64 bytes")
-	}
+	checkName(name)
 	p := paramsFor(preset)
 	l := newListing(path, name, p, time.Now())
 	l.LastHolds = holdsOf(path)
 	listings.Set(path, l)
+	names.Set(strings.ToLower(name), path)
 	chain.Emit("Listed",
 		"vault", path,
 		"name", name,
@@ -41,6 +42,28 @@ func Register(cur realm, name string, preset string) {
 		"threshold", strconv.FormatInt(p.ThresholdBps, 10),
 		"rate", strconv.FormatInt(p.RateBpsPerYear, 10),
 	)
+}
+
+// checkName keeps listing names plain and unique (SPEC §16 T15). Names are
+// written into Backstop's own markdown pages, so a hostile name could
+// otherwise inject links, fake table rows or a fake "TRIGGERABLE" banner,
+// or copy an existing vault's name to borrow its reputation.
+func checkName(name string) {
+	if len(name) < 2 || len(name) > 40 {
+		panic("backstop: name must be 2-40 characters")
+	}
+	if name[0] == ' ' || name[len(name)-1] == ' ' || strings.Contains(name, "  ") {
+		panic("backstop: name has leading, trailing or double spaces")
+	}
+	for _, c := range name {
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || strings.ContainsRune(" .-'&", c)
+		if !ok {
+			panic("backstop: name may only use letters, digits, spaces and . - ' &")
+		}
+	}
+	if names.Has(strings.ToLower(name)) {
+		panic("backstop: name already taken: " + name)
+	}
 }
 
 // OnDeposit is called by a listed vault after it received a deposit
