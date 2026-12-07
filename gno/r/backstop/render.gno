@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"gno.land/p/moul/txlink/v0"
-	"gno.land/p/nym-backstop001/meter/v1"
+	"gno.land/p/nym-backstop001/meter/v2"
 	"gno.land/p/nym-backstop001/solvency/v1"
 	"gno.land/r/gnoland/wugnot"
 )
@@ -43,8 +43,8 @@ func Render(path string) string {
 }
 
 const (
-	selfPath = "gno.land/r/nym-backstop001/backstop/v1"
-	webSelf  = "/r/nym-backstop001/backstop/v1"
+	selfPath = "gno.land/r/nym-backstop001/backstop/v2"
+	webSelf  = "/r/nym-backstop001/backstop/v2"
 	pageSize = 20
 
 	wugnotPath = "gno.land/r/gnoland/wugnot"
@@ -72,7 +72,7 @@ func renderBoard(q url.Values) string {
 		return false
 	})
 	for _, l := range triggerable {
-		sb.WriteString("> **TRIGGERABLE:** [" + l.Name + "](" + vaultURL(l.Path) + ") is at " + meter.Pct(BackingBps(l.Path)) +
+		sb.WriteString("> **TRIGGERABLE:** [" + l.Name + "](" + vaultURL(l.Path) + ") by `" + namespace(l.Path) + "` is at " + meter.Pct(BackingBps(l.Path)) +
 			", below its " + meter.Pct(l.Params.ThresholdBps) + " payout line. [Trigger it and earn the tip](" + txl.Call("Trigger", "vault", l.Path) + ")\n\n")
 	}
 
@@ -82,7 +82,7 @@ func renderBoard(q url.Values) string {
 	if total == 0 {
 		sb.WriteString("_No contracts listed yet. See [list your contract](#list-your-contract)._\n\n")
 	} else {
-		sb.WriteString("| Contract | Meter | Backing | Holds / Owes | Pool | Cover available |\n|---|---|---|---|---|---|\n")
+		sb.WriteString("| Contract | Backing | Holds / Owes | Pool |\n|---|---|---|---|\n")
 		i := 0
 		listings.Iterate("", "", func(_ string, v any) bool {
 			i++
@@ -100,19 +100,19 @@ func renderBoard(q url.Values) string {
 			} else if phase != PhaseOpen {
 				phase = "[" + phase + "](" + latchURL(l.Path) + ")"
 			}
-			sb.WriteString("| [" + l.Name + "](" + vaultURL(l.Path) + ") | " + meter.Small(bps, l.Params.ThresholdBps) + " | " + meter.Pct(bps) +
-				" | " + meter.Gnot(holdsOf(l.Path)) + " / " + meter.Gnot(l.OwesTotal) + " | " + phase + " | " + meter.Gnot(available(l.Pool)) + " |\n")
+			sb.WriteString("| [" + l.Name + "](" + vaultURL(l.Path) + ") | " + meter.Small(bps, l.Params.ThresholdBps) + " " + meter.Pct(bps) +
+				" | " + holdsOwes(holdsOf(l.Path), l.OwesTotal) + " | " + phase + " |\n")
 			return false
 		})
-		sb.WriteString("\n" + pager(webSelf+":", page, total) + "\n")
+		sb.WriteString("\nListing names are unique plain text. Open a contract to see its full package path, pool and cover.\n\n" + pager(webSelf+":", page, total) + "\n")
 	}
 
 	sb.WriteString("## Watched contracts (no cover)\n\n")
 	sb.WriteString("Measured without hooks, to show the meter on real contracts.\n\n")
-	sb.WriteString("| Contract | Meter | Backing | Holds / Owes |\n|---|---|---|---|\n")
+	sb.WriteString("| Contract | Backing | Holds / Owes |\n|---|---|---|\n")
 	wh, wo := wugnotHoldsOwes()
 	wb := solvency.BackingBps(wh, wo)
-	sb.WriteString("| [wugnot](/r/gnoland/wugnot) (Owes = total supply) | " + meter.Small(wb, 5000) + " | " + meter.Pct(wb) + " | " + meter.Gnot(wh) + " / " + meter.Gnot(wo) + " |\n\n")
+	sb.WriteString("| [wugnot](/r/gnoland/wugnot) (Owes = total supply) | " + meter.Small(wb, 5000) + " " + meter.Pct(wb) + " | " + holdsOwes(wh, wo) + " |\n\n")
 
 	sb.WriteString("## How it works\n\n")
 	sb.WriteString("1. **A vault lists itself** and reports every deposit and withdrawal through two hooks. Backstop checks each deposit against the coins actually sent and the vault's real balance, and a withdrawal can only lower the signer's own balance.\n")
@@ -284,7 +284,8 @@ func renderLatch(vault string) string {
 	sb.WriteString(meter.Large(p.BackingAtLatch, l.Params.ThresholdBps) + "\n\n")
 	sb.WriteString("Latched at **block " + strconv.FormatInt(p.LatchedHeight, 10) + "** (" + fmtTime(p.LatchedAt) + ") by " + userLink(p.TriggeredBy) +
 		", who earned a " + meter.Gnot(p.TipPaid) + " tip.\n\n")
-	sb.WriteString("| | |\n|---|---|\n")
+	sb.WriteString("## At the latch\n\n")
+	sb.WriteString("| Item | Value |\n|---|---|\n")
 	sb.WriteString("| Backing at latch | " + meter.PctFine(p.BackingAtLatch) + " (payout line " + meter.Pct(l.Params.ThresholdBps) + ") |\n")
 	sb.WriteString("| Loss | " + meter.PctFine(p.LossBps) + " of each covered deposit |\n")
 	ratio := meter.PctFine(p.PoolRatioBps)
@@ -298,6 +299,7 @@ func renderLatch(vault string) string {
 	sb.WriteString("| Reserved for remaining claims | " + meter.Gnot(p.Reserved) + " |\n")
 	sb.WriteString("| Claim window | until " + fmtTime(closes) + " |\n")
 	sb.WriteString("| Phase | " + p.Phase + " |\n\n")
+	sb.WriteString("## How claims are paid\n\n")
 	sb.WriteString("Each eligible policy is paid `min(cover, deposit at latch) × " + meter.PctFine(p.LossBps) + " × " + meter.PctFine(min64(p.PoolRatioBps, solvency.BpsDenom)) + "`.\n\n")
 	sb.WriteString("The latch can't be undone: coins sent to the contract afterwards don't change these numbers.\n")
 	return sb.String()
@@ -318,7 +320,8 @@ func renderPolicy(arg string) string {
 	sb.WriteString(nav())
 	sb.WriteString("# Policy #" + strconv.FormatUint(id, 10) + " · [" + l.Name + "](" + vaultURL(pol.Vault) + ")\n\n")
 	sb.WriteString("**Status: " + policyStatus(pol, l, now) + "**\n\n")
-	sb.WriteString("| | |\n|---|---|\n")
+	sb.WriteString("## Details\n\n")
+	sb.WriteString("| Item | Value |\n|---|---|\n")
 	sb.WriteString("| Owner | " + userLink(pol.Owner) + " |\n")
 	sb.WriteString("| Cover | " + meter.Gnot(pol.Cover) + " |\n")
 	sb.WriteString("| Premium paid | " + meter.Gnot(pol.Premium) + " |\n")
@@ -498,6 +501,20 @@ func available(p *Pool) int64 {
 		return 0
 	}
 	return p.Coins - p.OutstandingCover
+}
+
+// holdsOwes formats "12.5 / 40 GNOT" (one unit, so table cells stay narrow).
+func holdsOwes(holds, owes int64) string {
+	return strings.TrimSuffix(meter.Gnot(holds), " GNOT") + " / " + meter.Gnot(owes)
+}
+
+// namespace is the publisher of a package path: "gno.land/r/alice/vault" -> "alice".
+func namespace(path string) string {
+	s := strings.TrimPrefix(strings.TrimPrefix(path, "gno.land/"), "r/")
+	if i := strings.Index(s, "/"); i >= 0 {
+		s = s[:i]
+	}
+	return s
 }
 
 func nav() string { return "[Solvency Board](" + webSelf + ")\n\n" }
