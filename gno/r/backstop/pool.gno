@@ -7,10 +7,15 @@ import (
 	"strconv"
 	"time"
 
+	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nym-backstop001/solvency/v1"
 )
 
 var nextRequestID uint64 = 1
+
+// requestsByOwner indexes pending exits by owner, so the account page reads
+// only that owner's requests instead of every pool's request tree.
+var requestsByOwner = avl.NewTree() // address.String()+":"+pid -> *WithdrawRequest
 
 // Supply adds underwriter capital to a vault's pool (SPEC §7.4). Send the
 // ugnot with the call. Shares are minted at NAV, rounded down.
@@ -43,6 +48,7 @@ func Supply(cur realm, vault string) int64 {
 	takeIn(cur, p, amt)
 	p.TotalShares += shares
 	setInt(p.Shares, who.String(), getInt(p.Shares, who.String())+shares)
+	touch(who, vault)
 	l.note("supply", who, amt, 0)
 	chain.Emit("Supplied",
 		"vault", vault, "who", who.String(),
@@ -65,6 +71,7 @@ func RequestWithdraw(cur realm, vault string, shares int64) uint64 {
 	nextRequestID++
 	req := &WithdrawRequest{ID: id, Vault: vault, Owner: who, Shares: shares, ReadyAt: time.Now().Add(l.Params.Cooldown)}
 	p.Requests.Set(pid(id), req)
+	requestsByOwner.Set(who.String()+":"+pid(id), req)
 	chain.Emit("WithdrawRequested",
 		"vault", vault, "who", who.String(), "id", strconv.FormatUint(id, 10),
 		"shares", strconv.FormatInt(shares, 10), "readyAt", strconv.FormatInt(req.ReadyAt.Unix(), 10))
@@ -99,6 +106,7 @@ func Withdraw(cur realm, vault string, requestID uint64) int64 {
 	}
 	p.TotalShares -= req.Shares
 	p.Requests.Remove(pid(requestID))
+	requestsByOwner.Remove(who.String() + ":" + pid(requestID))
 	payOut(cur, p, who, amt)
 	l.note("exit", who, amt, requestID)
 	chain.Emit("Withdrawn",

@@ -100,6 +100,7 @@ type Pool struct {
 	PolicyCount      int
 	LatchedAt        time.Time
 	LatchedHeight    int64
+	SettledHeight    int64
 	TriggeredBy      address
 	BackingAtLatch   int64
 	LossBps          int64
@@ -177,6 +178,13 @@ func setInt(t *avl.Tree, key string, v int64) {
 		return
 	}
 	t.Set(key, v)
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func min64(a, b int64) int64 {

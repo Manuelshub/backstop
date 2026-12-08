@@ -85,6 +85,9 @@ func Claim(cur realm, policyID uint64) int64 {
 	payout := solvency.Payout(covered, p.LossBps, p.PoolRatioBps)
 	payout = min64(payout, p.Reserved)
 	p.Reserved -= payout
+	// A claimed policy is no longer outstanding (SPEC §7.4). The reserve was
+	// fixed at the latch, so this changes no payout; it keeps the figure true.
+	p.OutstandingCover = max64(0, p.OutstandingCover-pol.Cover)
 	p.Claims++
 	p.PaidOut += payout
 	pol.Claimed = true
@@ -110,7 +113,11 @@ func Settle(cur realm, vault string) {
 	}
 	returned := p.Reserved
 	p.Reserved = 0
+	// Unclaimed policies are void once the pool settles (SPEC §7.7 step 3),
+	// so no cover is outstanding. Render shows them as void; no loop needed.
+	p.OutstandingCover = 0
 	p.Phase = PhaseSettled
+	p.SettledHeight = runtime.ChainHeight()
 	l.note("settle", unsafe.OriginCaller(), returned, 0)
 	chain.Emit("Settled", "vault", vault, "returned", strconv.FormatInt(returned, 10))
 }

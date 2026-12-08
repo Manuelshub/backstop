@@ -90,6 +90,7 @@ func OnDeposit(cur realm, amount int64) {
 	}
 	setInt(l.Ledger, who.String(), bal+amount)
 	l.OwesTotal += amount
+	touch(who, l.Path)
 	l.LastHolds = h
 	l.note("deposit", who, amount, 0)
 	chain.Emit("Deposit",
@@ -129,7 +130,7 @@ func OnWithdraw(cur realm, amount int64) {
 	}
 	h := holdsOf(l.Path)
 	l.LastHolds = h
-	l.note("withdraw", who, amount, 0)
+	l.noteWithdraw(who, debit, amount)
 	chain.Emit("Withdraw",
 		"vault", l.Path,
 		"who", key,
@@ -146,6 +147,15 @@ func OnWithdraw(cur realm, amount int64) {
 			"debit", strconv.FormatInt(debit, 10),
 		)
 	}
+}
+
+// accounts indexes which listings an address has touched (deposited in or
+// underwritten), so the account page reads only that address's entries
+// instead of scanning every listing (Render stays bounded).
+var accounts = avl.NewTree() // address.String()+":"+vault -> true
+
+func touch(who address, vault string) {
+	accounts.Set(who.String()+":"+vault, true)
 }
 
 // callerListing authenticates a hook call: the caller realm's exact package

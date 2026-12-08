@@ -39,13 +39,14 @@ func Render(path string) string {
 	case strings.HasPrefix(route, "u/"):
 		return renderUser(route[len("u/"):])
 	}
-	return nav() + "# Not found\n\nNo page at `" + route + "`. Go back to the [Solvency Board](" + webSelf + ").\n"
+	return nav() + "# Not found\n\nNo page at " + quoted(route) + ". Go back to the [Solvency Board](" + webSelf + ").\n"
 }
 
 const (
-	selfPath = "gno.land/r/nym-backstop001/backstop/v2"
-	webSelf  = "/r/nym-backstop001/backstop/v2"
+	selfPath = "gno.land/r/nym-backstop001/backstop/v3"
+	webSelf  = "/r/nym-backstop001/backstop/v3"
 	pageSize = 20
+	userMax  = 50 // rows per section on the account page
 
 	wugnotPath = "gno.land/r/gnoland/wugnot"
 )
@@ -59,22 +60,10 @@ var txl = txlink.Realm(selfPath)
 func renderBoard(q url.Values) string {
 	var sb strings.Builder
 	sb.WriteString("# Backstop · Solvency Board\n\n")
-	sb.WriteString("**Deposit cover that pays out when the chain proves a contract holds less than it owes.**\n\n")
+	sb.WriteString("**Deposit cover for gno.land contracts. When the chain proves a contract holds less than it owes, anyone can trigger the payout and anyone can claim it.**\n\n")
 	sb.WriteString("- **Holds** is the contract's real GNOT balance, read from the bank.\n")
-	sb.WriteString("- **Owes** is what depositors put in, from Backstop's own ledger. The contract can't lower it.\n")
-	sb.WriteString("- Below the payout line, **anyone** can trigger the pool. Covered depositors then claim automatically computed payouts.\n\n")
-
-	var triggerable []*Listing
-	listings.Iterate("", "", func(_ string, v any) bool {
-		if l := v.(*Listing); IsTriggerable(l.Path) {
-			triggerable = append(triggerable, l)
-		}
-		return false
-	})
-	for _, l := range triggerable {
-		sb.WriteString("> **TRIGGERABLE:** [" + l.Name + "](" + vaultURL(l.Path) + ") by `" + namespace(l.Path) + "` is at " + meter.Pct(BackingBps(l.Path)) +
-			", below its " + meter.Pct(l.Params.ThresholdBps) + " payout line. [Trigger it and earn the tip](" + txl.Call("Trigger", "vault", l.Path) + ")\n\n")
-	}
+	sb.WriteString("- **Owes** is what depositors put in, from Backstop's own ledger. A depositor's balance falls only in a transaction that depositor signs, so a sweep, bug or exploit can't hide.\n")
+	sb.WriteString("- Below the payout line, **anyone** can trigger the pool and earn a tip. Each covered depositor's payout is then fixed, and anyone can send the claim.\n\n")
 
 	page := intArg(q, "page", 1)
 	total := listings.Size()
@@ -82,7 +71,9 @@ func renderBoard(q url.Values) string {
 	if total == 0 {
 		sb.WriteString("_No contracts listed yet. See [list your contract](#list-your-contract)._\n\n")
 	} else {
-		sb.WriteString("| Contract | Backing | Holds / Owes | Pool |\n|---|---|---|---|\n")
+		var rows strings.Builder
+		var triggerable []*Listing
+		rows.WriteString("| Contract | Backing | Holds / Owes | Pool |\n|---|---|---|---|\n")
 		i := 0
 		listings.Iterate("", "", func(_ string, v any) bool {
 			i++
@@ -97,13 +88,20 @@ func renderBoard(q url.Values) string {
 			phase := l.Pool.Phase
 			if IsTriggerable(l.Path) {
 				phase = "**TRIGGERABLE**"
+				triggerable = append(triggerable, l)
 			} else if phase != PhaseOpen {
 				phase = "[" + phase + "](" + latchURL(l.Path) + ")"
 			}
-			sb.WriteString("| [" + l.Name + "](" + vaultURL(l.Path) + ") | " + meter.Small(bps, l.Params.ThresholdBps) + " " + meter.Pct(bps) +
+			rows.WriteString("| [" + l.Name + "](" + vaultURL(l.Path) + ") | " + meter.Small(bps, l.Params.ThresholdBps) + " " + meter.Pct(bps) +
 				" | " + holdsOwes(holdsOf(l.Path), l.OwesTotal) + " | " + phase + " |\n")
 			return false
 		})
+		// Banners cover this page only, so the board never scans every listing.
+		for _, l := range triggerable {
+			sb.WriteString("> **TRIGGERABLE:** [" + l.Name + "](" + vaultURL(l.Path) + ") by `" + namespace(l.Path) + "` is at " + meter.Pct(BackingBps(l.Path)) +
+				", below its " + meter.Pct(l.Params.ThresholdBps) + " payout line. [" + triggerCTA(l.Pool) + "](" + txl.Call("Trigger", "vault", l.Path) + ")\n\n")
+		}
+		sb.WriteString(rows.String())
 		sb.WriteString("\nListing names are unique plain text. Open a contract to see its full package path, pool and cover.\n\n" + pager(webSelf+":", page, total) + "\n")
 	}
 
@@ -133,7 +131,7 @@ func wugnotHoldsOwes() (int64, int64) {
 func renderVault(vault string, q url.Values) string {
 	v := listings.Get(vault)
 	if v == nil {
-		return nav() + "# Unknown contract\n\n`" + vault + "` is not listed on Backstop.\n"
+		return nav() + "# Unknown contract\n\n" + quoted(vault) + " is not listed on Backstop.\n"
 	}
 	l := v.(*Listing)
 	p := l.Pool
@@ -151,17 +149,21 @@ func renderVault(vault string, q url.Values) string {
 	sb.WriteString("| " + meter.Gnot(holds) + " | " + meter.Gnot(l.OwesTotal) + " | " + strconv.Itoa(l.Depositor) + " |\n\n")
 
 	if IsTriggerable(vault) {
-		sb.WriteString("> **This contract is below its payout line.** [Trigger the pool](" + txl.Call("Trigger", "vault", vault) +
-			") to latch the loss and earn up to " + meter.Gnot(TriggerTip) + ".\n\n")
+		sb.WriteString("> **This contract is below its payout line.** [" + triggerCTA(p) + "](" + txl.Call("Trigger", "vault", vault) +
+			"). Anyone can send it; the latch fixes the loss for every covered depositor.\n\n")
 	}
 	if p.Phase != PhaseOpen {
-		sb.WriteString("> **Pool " + p.Phase + "** at block " + strconv.FormatInt(p.LatchedHeight, 10) + ". See the [incident receipt](" + latchURL(vault) + ").\n\n")
+		msg := "> **Pool latched** at block " + strconv.FormatInt(p.LatchedHeight, 10)
+		if p.Phase == PhaseSettled {
+			msg += " and **settled** at block " + strconv.FormatInt(p.SettledHeight, 10)
+		}
+		sb.WriteString(msg + ". See the [incident receipt](" + latchURL(vault) + ").\n\n")
 	}
 
 	sb.WriteString("## Cover pool\n\n")
 	sb.WriteString("| Phase | Pool coins | NAV | Outstanding cover | Available | Rate | Policies |\n|---|---|---|---|---|---|---|\n")
 	sb.WriteString("| " + p.Phase + " | " + meter.Gnot(p.Coins) + " | " + meter.Gnot(navOf(p)) + " | " + meter.Gnot(p.OutstandingCover) + " | " +
-		meter.Gnot(available(p)) + " | " + meter.PctFine(l.Params.RateBpsPerYear) + "/yr | " + strconv.Itoa(p.PolicyCount) + " |\n\n")
+		meter.Gnot(available(l)) + " | " + meter.PctFine(l.Params.RateBpsPerYear) + "/yr | " + strconv.Itoa(p.PolicyCount) + " |\n\n")
 
 	sb.WriteString("## Act\n\n")
 	if p.Phase == PhaseOpen {
@@ -179,7 +181,7 @@ func renderVault(vault string, q url.Values) string {
 	}
 
 	sb.WriteString("## Rules (fixed at listing, no admin)\n\n")
-	sb.WriteString("| Payout line | Cover activates after | Underwriter exit cooldown | Claim window | Duration | Max active policies |\n|---|---|---|---|---|---|\n")
+	sb.WriteString("| Payout line | Cover activates after | Underwriter exit cooldown | Claim window | Term | Max active policies |\n|---|---|---|---|---|---|\n")
 	sb.WriteString("| " + meter.Pct(thr) + " backing | " + fmtDur(l.Params.ActivationDelay) + " | " + fmtDur(l.Params.Cooldown) + " | " + fmtDur(l.Params.ClaimWindow) +
 		" | " + strconv.Itoa(l.Params.MinDays) + "–" + strconv.Itoa(l.Params.MaxDays) + " days | " + strconv.Itoa(MaxPoliciesPerAccount) + " per account |\n\n")
 
@@ -187,7 +189,7 @@ func renderVault(vault string, q url.Values) string {
 	if len(l.Recent) == 0 {
 		sb.WriteString("_Nothing yet._\n\n")
 	} else {
-		sb.WriteString("| Block | What | Who | Amount |\n|---|---|---|---|\n")
+		sb.WriteString("| Block | What | Who | Amount in Backstop |\n|---|---|---|---|\n")
 		for i := len(l.Recent) - 1; i >= 0; i-- {
 			a := l.Recent[i]
 			sb.WriteString("| " + strconv.FormatInt(a.Height, 10) + " | " + activityLabel(a) + " | " + userLink(a.Who) + " | " + meter.Gnot(a.Amount) + " |\n")
@@ -247,6 +249,9 @@ func activityLabel(a Activity) string {
 	case "deposit":
 		return "deposited"
 	case "withdraw":
+		if a.Reported > a.Amount {
+			return "**reported " + meter.Gnot(a.Reported) + " withdrawn**; only the signer's own balance counts"
+		}
 		return "withdrew"
 	case "supply":
 		return "supplied to the pool"
@@ -269,7 +274,7 @@ func activityLabel(a Activity) string {
 func renderLatch(vault string) string {
 	v := listings.Get(vault)
 	if v == nil {
-		return nav() + "# Unknown contract\n\n`" + vault + "` is not listed on Backstop.\n"
+		return nav() + "# Unknown contract\n\n" + quoted(vault) + " is not listed on Backstop.\n"
 	}
 	l := v.(*Listing)
 	p := l.Pool
@@ -297,8 +302,16 @@ func renderLatch(vault string) string {
 	sb.WriteString("| Pool ratio | " + ratio + " |\n")
 	sb.WriteString("| Claims paid | " + strconv.Itoa(p.Claims) + " (" + meter.Gnot(p.PaidOut) + ") |\n")
 	sb.WriteString("| Reserved for remaining claims | " + meter.Gnot(p.Reserved) + " |\n")
-	sb.WriteString("| Claim window | until " + fmtTime(closes) + " |\n")
-	sb.WriteString("| Phase | " + p.Phase + " |\n\n")
+	if time.Now().After(closes) {
+		sb.WriteString("| Claim window | closed " + fmtTime(closes) + " |\n")
+	} else {
+		sb.WriteString("| Claim window | open until " + fmtTime(closes) + " |\n")
+	}
+	if p.Phase == PhaseSettled {
+		sb.WriteString("| Phase | settled at block " + strconv.FormatInt(p.SettledHeight, 10) + "; unclaimed policies are void |\n\n")
+	} else {
+		sb.WriteString("| Phase | " + p.Phase + " |\n\n")
+	}
 	sb.WriteString("## How claims are paid\n\n")
 	sb.WriteString("Each eligible policy is paid `min(cover, deposit at latch) × " + meter.PctFine(p.LossBps) + " × " + meter.PctFine(min64(p.PoolRatioBps, solvency.BpsDenom)) + "`.\n\n")
 	sb.WriteString("The latch can't be undone: coins sent to the contract afterwards don't change these numbers.\n")
@@ -310,7 +323,7 @@ func renderLatch(vault string) string {
 func renderPolicy(arg string) string {
 	id, err := strconv.ParseUint(arg, 10, 64)
 	if err != nil || !policies.Has(pid(id)) {
-		return nav() + "# Unknown policy\n\nNo policy `" + arg + "`.\n"
+		return nav() + "# Unknown policy\n\nNo policy " + quoted(arg) + ".\n"
 	}
 	pol := mustPolicy(id)
 	l := mustListing(pol.Vault)
@@ -368,6 +381,9 @@ func policyStatus(pol *Policy, l *Listing, now time.Time) string {
 		if p.Phase == PhaseLatched && !now.After(p.LatchedAt.Add(l.Params.ClaimWindow)) {
 			return "eligible to claim"
 		}
+		if p.Phase == PhaseSettled {
+			return "void: not claimed before the pool settled"
+		}
 		return "unclaimed, window closed"
 	case pol.Expired || !now.Before(pol.ExpiresAt):
 		return "expired"
@@ -386,34 +402,48 @@ func policyStatus(pol *Policy, l *Listing, now time.Time) string {
 func renderUser(arg string) string {
 	who := address(arg)
 	if !who.IsValid() {
-		return nav() + "# Invalid address\n\n`" + arg + "` is not a gno.land address.\n"
+		return nav() + "# Invalid address\n\n" + quoted(arg) + " is not a gno.land address.\n"
 	}
 	now := time.Now()
 	var sb strings.Builder
 	sb.WriteString(nav())
 	sb.WriteString("# Account " + short(who) + "\n\n`" + who.String() + "`\n\n")
 
+	// Only this account's own entries are read (accounts and requestsByOwner
+	// indexes), capped at userMax each, so the page stays bounded however many
+	// listings or exit requests exist.
+	type entry struct {
+		l    *Listing
+		dep  int64
+		free int64
+	}
+	var mine []entry
+	prefix := who.String() + ":"
+	accounts.Iterate(prefix, prefix+"~", func(key string, _ any) bool {
+		l := mustListing(key[len(prefix):])
+		mine = append(mine, entry{l, getInt(l.Ledger, who.String()), getInt(l.Pool.Shares, who.String())})
+		return len(mine) >= userMax
+	})
+
 	sb.WriteString("## Deposits\n\n")
 	n := 0
-	listings.Iterate("", "", func(_ string, v any) bool {
-		l := v.(*Listing)
-		if d := getInt(l.Ledger, who.String()); d > 0 {
-			if n == 0 {
-				sb.WriteString("| Contract | Verified deposit | Contract backing | Your active cover |\n|---|---|---|---|\n")
-			}
-			n++
-			c, _ := activeCoverOf(l, who, now)
-			bps := BackingBps(l.Path)
-			sb.WriteString("| [" + l.Name + "](" + vaultURL(l.Path) + ") | " + meter.Gnot(d) + " | " + meter.Small(bps, l.Params.ThresholdBps) + " " + meter.Pct(bps) + " | " + meter.Gnot(c) + " |\n")
+	for _, e := range mine {
+		if e.dep <= 0 {
+			continue
 		}
-		return false
-	})
+		if n == 0 {
+			sb.WriteString("| Contract | Verified deposit | Contract backing | Your active cover |\n|---|---|---|---|\n")
+		}
+		n++
+		c, _ := activeCoverOf(e.l, who, now)
+		bps := BackingBps(e.l.Path)
+		sb.WriteString("| [" + e.l.Name + "](" + vaultURL(e.l.Path) + ") | " + meter.Gnot(e.dep) + " | " + meter.Small(bps, e.l.Params.ThresholdBps) + " " + meter.Pct(bps) + " | " + meter.Gnot(c) + " |\n")
+	}
 	if n == 0 {
 		sb.WriteString("_No deposits in listed contracts._\n")
 	}
 
 	sb.WriteString("\n## Policies\n\n")
-	prefix := who.String() + ":"
 	n = 0
 	byOwner.ReverseIterate(prefix, prefix+"~", func(_ string, v any) bool {
 		pol := mustPolicy(v.(uint64))
@@ -423,7 +453,7 @@ func renderUser(arg string) string {
 		}
 		n++
 		sb.WriteString("| [#" + strconv.FormatUint(pol.ID, 10) + "](" + policyURL(pol.ID) + ") | " + l.Name + " | " + meter.Gnot(pol.Cover) + " | " + fmtTime(pol.ExpiresAt) + " | " + policyStatus(pol, l, now) + " |\n")
-		return n >= 50
+		return n >= userMax
 	})
 	if n == 0 {
 		sb.WriteString("_No policies._\n")
@@ -431,47 +461,43 @@ func renderUser(arg string) string {
 
 	sb.WriteString("\n## Underwriting\n\n")
 	n = 0
-	listings.Iterate("", "", func(_ string, v any) bool {
-		l := v.(*Listing)
-		p := l.Pool
-		free := getInt(p.Shares, who.String())
-		var pending []*WithdrawRequest
-		p.Requests.Iterate("", "", func(_ string, rv any) bool {
-			if r := rv.(*WithdrawRequest); r.Owner == who {
-				pending = append(pending, r)
-			}
-			return false
-		})
-		if free == 0 && len(pending) == 0 {
-			return false
+	for _, e := range mine {
+		if e.free <= 0 {
+			continue
 		}
+		p := e.l.Pool
 		if n == 0 {
-			sb.WriteString("| Contract | Free shares | Value at NAV | Pending exits |\n|---|---|---|---|\n")
+			sb.WriteString("| Contract | Free shares | Value at NAV |\n|---|---|---|\n")
 		}
 		n++
 		var value int64
 		if p.TotalShares > 0 {
-			value = solvency.MulDiv(free, navOf(p), p.TotalShares)
+			value = solvency.MulDiv(e.free, navOf(p), p.TotalShares)
 		}
-		var ex []string
-		for _, r := range pending {
-			s := "#" + strconv.FormatUint(r.ID, 10) + " (" + strconv.FormatInt(r.Shares, 10) + " shares, "
-			if now.Before(r.ReadyAt) {
-				s += "ready " + fmtTime(r.ReadyAt) + ")"
-			} else {
-				s += "[withdraw](" + txl.Call("Withdraw", "vault", l.Path, "requestID", strconv.FormatUint(r.ID, 10)) + "))"
-			}
-			ex = append(ex, s)
+		sb.WriteString("| [" + e.l.Name + "](" + vaultURL(e.l.Path) + ") | " + strconv.FormatInt(e.free, 10) + " | " + meter.Gnot(value) + " |\n")
+	}
+	if n == 0 {
+		sb.WriteString("_No free shares in any pool._\n")
+	}
+
+	sb.WriteString("\n## Pending exits\n\n")
+	n = 0
+	requestsByOwner.Iterate(prefix, prefix+"~", func(_ string, rv any) bool {
+		r := rv.(*WithdrawRequest)
+		l := mustListing(r.Vault)
+		if n == 0 {
+			sb.WriteString("| Request | Contract | Shares | Status |\n|---|---|---|---|\n")
 		}
-		pend := "none"
-		if len(ex) > 0 {
-			pend = strings.Join(ex, "; ")
+		n++
+		status := "ready " + fmtTime(r.ReadyAt)
+		if !now.Before(r.ReadyAt) {
+			status = "[withdraw](" + txl.Call("Withdraw", "vault", l.Path, "requestID", strconv.FormatUint(r.ID, 10)) + ")"
 		}
-		sb.WriteString("| [" + l.Name + "](" + vaultURL(l.Path) + ") | " + strconv.FormatInt(free, 10) + " | " + meter.Gnot(value) + " | " + pend + " |\n")
-		return false
+		sb.WriteString("| #" + strconv.FormatUint(r.ID, 10) + " | [" + l.Name + "](" + vaultURL(l.Path) + ") | " + strconv.FormatInt(r.Shares, 10) + " | " + status + " |\n")
+		return n >= userMax
 	})
 	if n == 0 {
-		sb.WriteString("_Not underwriting any pool._\n")
+		sb.WriteString("_No pending exits._\n")
 	}
 	return sb.String()
 }
@@ -486,7 +512,7 @@ func Badge(vault string) string {
 	l := mustListing(vault)
 	bps := solvency.BackingBps(holdsOf(vault), l.OwesTotal)
 	return meter.Small(bps, l.Params.ThresholdBps) + " [**Covered by Backstop**](" + vaultURL(vault) + "): " + meter.Pct(bps) + " backed · " +
-		meter.Gnot(available(l.Pool)) + " cover available"
+		meter.Gnot(available(l)) + " cover available"
 }
 
 // ---- helpers ----
@@ -496,8 +522,14 @@ func integrationSnippet() string {
 		"// after receiving a deposit of `amount` ugnot:\nbackstop.OnDeposit(cross(cur), amount)\n\n// after paying out a withdrawal:\nbackstop.OnWithdraw(cross(cur), amount)\n```\n"
 }
 
-func available(p *Pool) int64 {
+// available is the cover BuyCover would sell right now: none unless the pool
+// is open and the contract is fully backed (SPEC §7.5).
+func available(l *Listing) int64 {
+	p := l.Pool
 	if p.Phase != PhaseOpen || p.Coins <= p.OutstandingCover {
+		return 0
+	}
+	if solvency.BackingBps(holdsOf(l.Path), l.OwesTotal) < solvency.BpsDenom {
 		return 0
 	}
 	return p.Coins - p.OutstandingCover
@@ -515,6 +547,30 @@ func namespace(path string) string {
 		s = s[:i]
 	}
 	return s
+}
+
+// quoted shows user-supplied route text only when it is plain (letters,
+// digits and . _ / -). Anything else could inject markdown (links, rows)
+// into Backstop's own page, so it is never echoed (SPEC §13, T15).
+func quoted(s string) string {
+	if len(s) == 0 || len(s) > 120 {
+		return "that address"
+	}
+	for _, c := range s {
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '/' || c == '-'
+		if !ok {
+			return "that address"
+		}
+	}
+	return "`" + s + "`"
+}
+
+// triggerCTA names the real tip (SPEC §7.6: min(TriggerTip, coins/100)).
+func triggerCTA(p *Pool) string {
+	if tip := min64(TriggerTip, p.Coins/100); tip > 0 {
+		return "Trigger it and earn " + meter.Gnot(tip)
+	}
+	return "Trigger it (the pool is empty, so there is no tip)"
 }
 
 func nav() string { return "[Solvency Board](" + webSelf + ")\n\n" }
