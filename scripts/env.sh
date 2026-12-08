@@ -5,7 +5,7 @@ export REMOTE="${REMOTE:-https://rpc.onyx.testnets.gno.land:443}"
 export GNOKEY="${GNOKEY:-$HOME/.gno/bin/gnokey}"
 export BS_SECRETS="${BS_SECRETS:-$HOME/.config/gno/backstop}"
 export NS="nym-backstop001"
-export VER="${VER:-v2}" # release of meter, backstop and the demo vaults (solvency stays v1); v1 stays live on Onyx
+export VER="${VER:-v3}" # release of backstop and the demo vaults (meter stays v2, solvency v1); v1 and v2 stay live on Onyx
 export WEB="${WEB:-https://onyx.testnets.gno.land}"
 export GAS_FEE="${GAS_FEE:-200000ugnot}" # Onyx gas price is 1ugnot/1000 gas: covers gas-wanted up to 200M
 

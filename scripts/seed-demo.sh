@@ -7,6 +7,7 @@
 # Local:  CHAIN_ID=dev REMOTE=127.0.0.1:26657 scripts/seed-demo.sh   (against `make dev`)
 # Onyx:   scripts/seed-demo.sh
 # Set CLAIM=1 to also claim the Gold Vault policy (default: leave it "eligible to claim").
+# Set SWEEP=1 to also run Shady Vault's lie-then-sweep (the deployer key owns it).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
@@ -39,8 +40,9 @@ seed_vault() { # <vault> : deposits, supply, cover
 seed_vault "$TAVERN"
 seed_vault "$GOLD"
 
-step "shady vault: depositor deposits 5 GNOT"
-ok call "$K_DEPOSITOR" "$SHADY" Deposit -send "$((5 * G))ugnot"
+SHADY_DEP=${SHADY_DEP:-5}
+step "shady vault: depositor deposits $SHADY_DEP GNOT"
+ok call "$K_DEPOSITOR" "$SHADY" Deposit -send "$((SHADY_DEP * G))ugnot"
 
 WAIT=${WAIT:-65}
 step "waiting ${WAIT}s for the demo activation delay"
@@ -54,8 +56,13 @@ step "gold vault: keeper triggers"
 ok call "$K_KEEPER" "$BS" Trigger -args "$GOLD"
 
 if [ "${CLAIM:-0}" = 1 ]; then
-	step "gold vault: claim policy 2"
-	ok call "$K_DEPOSITOR" "$BS" Claim -args 2
+	step "gold vault: a third party (keeper) claims policy 2; the payout goes to its owner"
+	ok call "$K_KEEPER" "$BS" Claim -args 2
+fi
+
+if [ "${SWEEP:-0}" = 1 ]; then
+	step "shady vault: owner lies to Backstop, then sweeps (T1, live)"
+	ok call "$K_DEPLOYER" "$SHADY" MigrateThenSweep
 fi
 
 step "done"

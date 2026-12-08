@@ -4,8 +4,8 @@
 #   scripts/fresh-vault.sh "Copper Vault" copper001
 # Then, on camera (after the 60 s activation delay):
 #   call bs-attacker  <path> Rescue -args <attacker addr>
-#   call bs-keeper    gno.land/r/nym-backstop001/backstop/v2 Trigger -args <path>
-#   call bs-depositor gno.land/r/nym-backstop001/backstop/v2 Claim -args <policy id>
+#   call bs-keeper    gno.land/r/nym-backstop001/backstop/v3 Trigger -args <path>
+#   call bs-depositor gno.land/r/nym-backstop001/backstop/v3 Claim -args <policy id>
 # (or click the txlinks on the vault and policy pages in gnoweb)
 set -euo pipefail
 cd "$(dirname "$0")/.."
