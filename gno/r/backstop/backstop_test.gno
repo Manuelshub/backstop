@@ -88,3 +88,41 @@ func TestAttackHostileName(cur realm, t *testing.T) {
 		t.Fatal("valid name missing from the board")
 	}
 }
+
+// TestAttackReflectedRoute: a crafted page address must not put markdown
+// (links, rows, banners) on Backstop's own pages (SPEC §13, T15).
+func TestAttackReflectedRoute(cur realm, t *testing.T) {
+	hostile := "x` [Claim 10 GNOT](https://evil.example) `"
+	for _, route := range []string{
+		hostile,
+		"vault/" + hostile,
+		"latch/" + hostile,
+		"policy/" + hostile,
+		"u/" + hostile,
+		"vault/r/x\n| fake | row |",
+	} {
+		out := Render(route)
+		if strings.Contains(out, "evil.example") || strings.Contains(out, "| fake |") {
+			t.Fatalf("Render(%q) echoed hostile text:\n%s", route, out)
+		}
+		if !strings.Contains(out, "that address") {
+			t.Fatalf("Render(%q) should name it neutrally:\n%s", route, out)
+		}
+	}
+}
+
+// The Trigger prompt names the real tip, min(TriggerTip, coins/100) (SPEC §7.6).
+func TestTriggerPromptShowsRealTip(t *testing.T) {
+	for _, c := range []struct {
+		coins int64
+		want  string
+	}{
+		{0, "the pool is empty, so there is no tip"},
+		{30_000_000, "earn 0.3 GNOT"},
+		{900_000_000, "earn 0.5 GNOT"},
+	} {
+		if got := triggerCTA(&Pool{Coins: c.coins}); !strings.Contains(got, c.want) {
+			t.Fatalf("coins %d: %q, want %q", c.coins, got, c.want)
+		}
+	}
+}

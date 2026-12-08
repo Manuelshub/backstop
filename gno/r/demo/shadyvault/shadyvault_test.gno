@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"gno.land/p/nt/ufmt/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v2"
+	backstop "gno.land/r/nym-backstop001/backstop/v3"
 )
 
 const (
@@ -14,7 +14,7 @@ const (
 	carol  = address("g1carol000000000000000000000000000000000")
 	keeper = address("g1keeper00000000000000000000000000000000")
 	gnot   = int64(1_000_000)
-	bsPath = "gno.land/r/nym-backstop001/backstop/v2"
+	bsPath = "gno.land/r/nym-backstop001/backstop/v3"
 )
 
 func as(who address) {
@@ -95,6 +95,13 @@ func TestShadyScenario(cur realm, t *testing.T) {
 		}
 		if !backstop.IsTriggerable(self) {
 			t.Fatal("drained vault must be triggerable")
+		}
+		// The feed shows what Backstop debited, not what the vault claimed.
+		out := backstop.Render("vault/r/nym-backstop001/demo/shadyvault/v3")
+		for _, want := range []string{"**reported ", " withdrawn**; only the signer's own balance counts", "Amount in Backstop"} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("vault page missing %q", want)
+			}
 		}
 	})
 

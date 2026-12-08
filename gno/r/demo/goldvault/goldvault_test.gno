@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"gno.land/p/nt/testutils/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v2"
+	backstop "gno.land/r/nym-backstop001/backstop/v3"
 )
 
 var (
@@ -21,7 +21,7 @@ var (
 
 const (
 	gnot    = int64(1_000_000)
-	bsPath  = "gno.land/r/nym-backstop001/backstop/v2"
+	bsPath  = "gno.land/r/nym-backstop001/backstop/v3"
 )
 
 func as(who address) {
@@ -88,14 +88,19 @@ func TestDemoReplay(cur realm, t *testing.T) {
 	id := backstop.BuyCover(cross(cur), self, 50*gnot, 30)
 
 	pol := "policy/" + strconv.FormatUint(id, 10)
-	vpage := "vault/r/nym-backstop001/demo/goldvault/v2"
+	vpage := "vault/r/nym-backstop001/demo/goldvault/v3"
 	page(t, "", "Gold Vault", "100%", "1,240 GNOT", "Watched contracts", "wugnot")
-	page(t, vpage, "holds everything it owes", "Buy this cover", "func=BuyCover", "func=Supply", "950.41 GNOT", "/r/nym-backstop001/backstop/v2$help&func=BuyCover", "Recent activity", "bought cover #1")
+	page(t, vpage, "holds everything it owes", "Buy this cover", "func=BuyCover", "func=Supply", "950.41 GNOT", "/r/nym-backstop001/backstop/v3$help&func=BuyCover", "Recent activity", "bought cover #1")
 	page(t, vpage+"?cover=50&days=30", "50 GNOT for 30 days costs 0.41 GNOT", "410959ugnot")
 	page(t, pol, "waiting for activation", "50 GNOT")
 	page(t, "u/"+alice.String(), "Deposits", "50 GNOT", "#1")
 	page(t, "u/"+carol.String(), "Underwriting", "1,000 GNOT")
-	page(t, "latch/r/nym-backstop001/demo/goldvault/v2", "No incident")
+	page(t, "latch/r/nym-backstop001/demo/goldvault/v3", "No incident")
+
+	// Carol queues a small exit; it shows on her account page (indexed, v3).
+	as(carol)
+	reqID := backstop.RequestWithdraw(cross(cur), self, 1*gnot)
+	page(t, "u/"+carol.String(), "Pending exits", "#"+strconv.FormatUint(reqID, 10), "1000000")
 
 	// Wait past the 60 s demo activation delay (5 s per block in tests).
 	testing.SkipHeights(13)
@@ -111,7 +116,8 @@ func TestDemoReplay(cur realm, t *testing.T) {
 	}
 
 	page(t, "", "TRIGGERABLE", "func=Trigger")
-	page(t, vpage, "0% backed: below the 50% payout line", "Trigger the pool")
+	page(t, vpage, "0% backed: below the 50% payout line", "Trigger it and earn 0.5 GNOT", "0% backed · 0 GNOT cover available")
+	page(t, "", "Trigger it and earn 0.5 GNOT", "anyone can trigger the payout")
 	page(t, pol, "active")
 
 	// A stranger triggers; the tip is 0.5 GNOT.
@@ -129,7 +135,7 @@ func TestDemoReplay(cur realm, t *testing.T) {
 		t.Fatalf("phase = %s", phase)
 	}
 
-	page(t, "latch/r/nym-backstop001/demo/goldvault/v2", "Incident receipt", "Loss | 100%", "claims paid in full", "0.5 GNOT tip")
+	page(t, "latch/r/nym-backstop001/demo/goldvault/v3", "Incident receipt", "Loss | 100%", "claims paid in full", "0.5 GNOT tip")
 	page(t, pol, "eligible to claim", "Claim 50 GNOT", "func=Claim")
 	page(t, vpage, "Pool latched", "incident receipt")
 
@@ -144,9 +150,23 @@ func TestDemoReplay(cur realm, t *testing.T) {
 	}
 
 	page(t, pol, "claimed, paid 50 GNOT")
-	page(t, "latch/r/nym-backstop001/demo/goldvault/v2", "Claims paid | 1 (50 GNOT)")
-	page(t, "nope", "Not found")
+	page(t, "latch/r/nym-backstop001/demo/goldvault/v3", "Claims paid | 1 (50 GNOT)", "Claim window | open until")
+	page(t, "nope", "Not found", "`nope`")
 	page(t, "u/notanaddress", "Invalid address")
+	// A claimed policy is no longer outstanding (SPEC §7.4).
+	if _, _, _, out, _ := backstop.PoolInfo(self); out != 0 {
+		t.Fatalf("outstanding after claim = %d", out)
+	}
+
+	// After the 1 h window, anyone settles (SPEC §7.7).
+	testing.SkipHeights(721)
+	backstop.Settle(cross(cur), self)
+	if _, _, _, out, phase := backstop.PoolInfo(self); out != 0 || phase != "settled" {
+		t.Fatalf("after settle: outstanding %d phase %s", out, phase)
+	}
+	page(t, vpage, "Pool latched", "and **settled** at block")
+	page(t, "latch/r/nym-backstop001/demo/goldvault/v3", "settled at block", "unclaimed policies are void", "Claim window | closed")
+	page(t, pol, "claimed, paid 50 GNOT")
 
 	// Pool accounting: 1000 + premium - tip - payout.
 	coins, _, _, _, _ := backstop.PoolInfo(self)
