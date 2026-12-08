@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"gno.land/p/nt/testutils/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v2"
+	backstop "gno.land/r/nym-backstop001/backstop/v3"
 )
 
 var (

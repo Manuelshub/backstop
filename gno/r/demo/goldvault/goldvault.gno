@@ -14,7 +14,7 @@ import (
 	"strconv"
 
 	"gno.land/p/nt/avl/v0"
-	backstop "gno.land/r/nym-backstop001/backstop/v2"
+	backstop "gno.land/r/nym-backstop001/backstop/v3"
 )
 
 var (

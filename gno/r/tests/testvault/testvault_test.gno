@@ -11,7 +11,7 @@ import (
 
 	"gno.land/p/nt/ufmt/v0"
 
-	backstop "gno.land/r/nym-backstop001/backstop/v2"
+	backstop "gno.land/r/nym-backstop001/backstop/v3"
 )
 
 const (
@@ -23,7 +23,7 @@ const (
 	mallory = address("g1mallory0000000000000000000000000000000")
 	keeper  = address("g1keeper00000000000000000000000000000000")
 	gnot    = int64(1_000_000)
-	bsPath  = "gno.land/r/nym-backstop001/backstop/v2"
+	bsPath  = "gno.land/r/nym-backstop001/backstop/v3"
 )
 
 var carolReq uint64
