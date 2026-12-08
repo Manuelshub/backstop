@@ -4,20 +4,22 @@
 
 A sweep, a bug or an exploit can't hide from Backstop. Backstop keeps its own record of what each depositor is owed, and that record falls only in a transaction the depositor signs. When a covered contract's real balance drops below half of what it owes, anyone can trigger its pool, and covered depositors are paid from underwriters' capital. There is no claim form, no committee and no admin.
 
-**Live on the Onyx testnet:** [Solvency Board](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v2) · [a drained vault](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v2:vault/r/nym-backstop001/demo/goldvault/v2) · [its incident receipt](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v2:latch/r/nym-backstop001/demo/goldvault/v2) · [the policy it paid](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v2:policy/2)
-**Demo video:** _link added before submission_ · **Proof:** [docs/PROOF.md](docs/PROOF.md) · **Threat model:** [docs/THREATS.md](docs/THREATS.md)
+**Live on the Onyx testnet:** [Solvency Board](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v3) · [a drained vault](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v3:vault/r/nym-backstop001/demo/goldvault/v3) · [its incident receipt](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v3:latch/r/nym-backstop001/demo/goldvault/v3) · [the policy it paid](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v3:policy/2)
+**Demo video (2:42):** [youtu.be/Sy4lU_aW2lE](https://youtu.be/Sy4lU_aW2lE) · **Proof:** [docs/PROOF.md](docs/PROOF.md) · **Threat model:** [docs/THREATS.md](docs/THREATS.md)
 
-![The Solvency Board on Onyx: Gold Vault drained and settled, Shady Vault at 0% and TRIGGERABLE, Tavern Savings 100% backed, wugnot 100% backed](docs/evidence/screens/onyx-v2-board.png)
+[![Watch the 2:42 demo: a live vault is drained on Onyx, a stranger triggers the payout, and the depositor is paid 10 GNOT, confirmed on gnoscan](docs/evidence/demo-video-thumbnail.jpg)](https://youtu.be/Sy4lU_aW2lE)
+
+![The Solvency Board on Onyx: Gold Vault drained and settled, Shady Vault at 0% and TRIGGERABLE, Tavern Savings 100% backed, wugnot 100% backed](docs/evidence/screens/onyx-v3-board.png)
 
 ## Try it in 60 seconds (no wallet needed)
-1. Open the **[Solvency Board](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v2)**. Every listed contract has a live meter: what it **holds** against what it **owes**.
-2. Click **Gold Vault**. It holds 0 GNOT and owes 15 GNOT. An attacker drained it through a buggy `Rescue` function, and the meter is red.
+1. Open the **[Solvency Board](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v3)**. Every listed contract has a live meter: what it **holds** against what it **owes**.
+2. Click **Gold Vault**. It holds 0 GNOT and owes 9 GNOT. An attacker drained it through a buggy `Rescue` function, and the meter is red.
 3. Click **settled** to open its incident receipt: who triggered it, at which block, the loss, and what was paid.
-4. Open **[policy #2](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v2:policy/2)**: "claimed, paid 10 GNOT". The depositor got their covered 10 GNOT back from the pool.
+4. Open **[policy #2](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v3:policy/2)**: "claimed, paid 5 GNOT". The depositor got their covered 5 GNOT back from the pool, and a stranger sent the claim.
 5. Back on the board, **Shady Vault** is flagged **TRIGGERABLE**. Its owner tried to cover the theft by telling Backstop everyone had withdrawn, then took the coins. Owes didn't move, and the banner went up. With a wallet, you can trigger it yourself.
 6. The **wugnot** row shows the meter on a real system contract (backing = GNOT held ÷ wugnot supply).
 
-With a wallet (Adena on Onyx), every page has one-click transaction links: buy cover on [Tavern Savings](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v2:vault/r/nym-backstop001/demo/tavernsavings/v2), supply to a pool, trigger, claim. Every page is rendered by the realm itself (gnoweb). There is no separate frontend.
+With a wallet (Adena on Onyx), every page has one-click transaction links: buy cover on [Tavern Savings](https://onyx.testnets.gno.land/r/nym-backstop001/backstop/v3:vault/r/nym-backstop001/demo/tavernsavings/v3), supply to a pool, trigger, claim. Every page is rendered by the realm itself (gnoweb). There is no separate frontend.
 
 ## How it works
 
@@ -49,7 +51,7 @@ flowchart LR
 
 The obvious attack is to lie first: tell Backstop "everyone withdrew", then sweep the coins. In Backstop, a withdrawal report can only lower the *signer's own* balance, so the lie moves nothing and the meter still drops to 0%.
 
-[`demo/shadyvault`](gno/r/demo/shadyvault/shadyvault.gno) is a deliberately malicious vault, and its owner ran exactly this attack on Onyx at [block 1690988](docs/PROOF.md#3-a-malicious-vault-tried-to-hide-a-theft-v2-2026-12-07). Backstop debited 0, Owes stayed at 5 GNOT, and the board flagged it TRIGGERABLE. The same attack runs in the tests as [`attack_lie_then_sweep`](gno/r/demo/shadyvault/shadyvault_test.gno#L86).
+[`demo/shadyvault`](gno/r/demo/shadyvault/shadyvault.gno) is a deliberately malicious vault, and its owner ran exactly this attack on Onyx at [block 1691787](docs/PROOF.md#3-a-malicious-vault-tried-to-hide-a-theft-2026-12-07). Backstop debited 0, Owes stayed at 3 GNOT, the vault's activity feed shows the lie for what it is, and the board flagged it TRIGGERABLE. The same attack runs in the tests as [`attack_lie_then_sweep`](gno/r/demo/shadyvault/shadyvault_test.gno#L86).
 
 **What the claim does not cover.** A hostile vault can still lower a depositor's balance *inside a transaction that depositor signs into it*, for example a `Withdraw(1)` that reports the full balance. No hook design can prevent that, because Backstop can't know what a vault really paid without trusting the vault. So read a vault's code before you deposit or underwrite. [What Backstop can't stop](#what-backstop-cant-stop) lists every limit.
 
@@ -58,7 +60,7 @@ We list fifteen attacks we expect, each with the rule that stops it and a test u
 
 | Attack | Defence |
 |---|---|
-| Vault lies about what it owes, then drains | Backstop keeps its own ledger, and a withdrawal report lowers only the signer's own balance. [Tried live on Onyx](docs/PROOF.md#3-a-malicious-vault-tried-to-hide-a-theft-v2-2026-12-07) |
+| Vault lies about what it owes, then drains | Backstop keeps its own ledger, and a withdrawal report lowers only the signer's own balance. [Tried live on Onyx](docs/PROOF.md#3-a-malicious-vault-tried-to-hide-a-theft-2026-12-07) |
 | Someone impersonates a vault on the hooks | Hooks check the calling realm's package path (`cur.Previous().PkgPath()`), enforced by the language |
 | Cover with no deposit behind it | Cover ≤ your verified deposit; sold only at ≥ 100% backing; activates after a delay |
 | Donation to lift backing and dodge the trigger | The latch is permanent from the first observation |
@@ -68,11 +70,11 @@ We list fifteen attacks we expect, each with the rule that stops it and a test u
 ## Proof
 | Claim | Evidence |
 |---|---|
-| Deployed and working on Onyx | [PROOF §1](docs/PROOF.md#1-its-live-v2-on-onyx-current): package links and tx hashes |
-| The full lifecycle works on chain: cover → drain → trigger → claim → settle | [PROOF §2](docs/PROOF.md#2-a-drained-vault-was-caught-and-its-depositor-was-paid-v2-2026-12-07): block-by-block record |
-| A vault that lies about withdrawals still shows as drained | [PROOF §3](docs/PROOF.md#3-a-malicious-vault-tried-to-hide-a-theft-v2-2026-12-07): the live attack and its events |
-| 44 tests pass; every threat has a named test | [PROOF §4](docs/PROOF.md#4-tests), [THREATS](docs/THREATS.md) |
-| A full board page fits easily within query gas | [PROOF §5](docs/PROOF.md#5-costs): 166.6 M of 3,000 M |
+| Deployed and working on Onyx | [PROOF §1](docs/PROOF.md#1-its-live-v3-on-onyx): package links and tx hashes |
+| The full lifecycle works on chain: cover → drain → trigger → claim → settle | [PROOF §2](docs/PROOF.md#2-a-drained-vault-was-caught-and-its-depositor-was-paid-2026-12-07): block-by-block record |
+| A vault that lies about withdrawals still shows as drained | [PROOF §3](docs/PROOF.md#3-a-malicious-vault-tried-to-hide-a-theft-2026-12-07): the live attack and its events |
+| 46 tests pass; every threat has a named test | [PROOF §4](docs/PROOF.md#4-tests), [THREATS](docs/THREATS.md) |
+| A full board page fits easily within query gas | [PROOF §5](docs/PROOF.md#5-costs): 161.3 M of 3,000 M |
 
 ## Cover your own vault (three calls)
 ```go
@@ -80,7 +82,7 @@ import (
 	"chain/runtime"
 	"chain/runtime/unsafe"
 
-	"gno.land/r/nym-backstop001/backstop/v2"
+	"gno.land/r/nym-backstop001/backstop/v3"
 )
 
 func init(cur realm) {
@@ -111,7 +113,7 @@ func Render(_ string) string {
 - **Crossing calls with `PkgPath` identity** let only the vault itself report its deposits.
 - **`Render` + gnoweb** is the entire UI: an SVG meter as a data image, and `txlink` buttons for every action.
 - **Plain imports:** a vault adds cover with two hook calls, and the board reads the real `wugnot` realm without any integration.
-- **Immutable by design:** v1 stays live, and v2 is a new path. The rules can't change under depositors, ours included.
+- **Immutable by design:** each release is a new package path (v1, v2 and v3 are all live). The rules can't change under depositors, ours included.
 
 ## Repo
 | Path | What |
